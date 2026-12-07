@@ -35,15 +35,11 @@ debug: all
 debug: CFLAGS+=$(debug_cflags)
 
 install: all
-	@for f in $(man1_files); do \
-		install -Dp -m 644 man/$$f $(DESTDIR)$(mandir)/man1/$$f; \
-	done
-	@for f in $(man5_files); do \
-		install -Dp -m 644 man/$$f $(DESTDIR)$(mandir)/man5/$$f; \
-	done
-
-	mkdir -p $(DESTDIR)$(bindir)/
-	install -pt $(DESTDIR)$(bindir)/ $(addprefix src/,$(bins))
+	mkdir -p "$(DESTDIR)$(mandir)/man1" "$(DESTDIR)$(mandir)/man5" \
+		"$(DESTDIR)$(bindir)"
+	install -m 644 $(addprefix man/,$(man1_files)) "$(DESTDIR)$(mandir)/man1/"
+	install -m 644 $(addprefix man/,$(man5_files)) "$(DESTDIR)$(mandir)/man5/"
+	install -m 755 $(addprefix src/,$(bins)) "$(DESTDIR)$(bindir)/"
 	mkdir -p $(systemd_user_dir)
 	sed 's|@bindir@|$(bindir)|g' init/clipmenud.service.in > $(systemd_user_dir)/clipmenud.service
 
