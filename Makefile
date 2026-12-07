@@ -40,14 +40,18 @@ install: all
 	install -m 644 $(addprefix man/,$(man1_files)) "$(DESTDIR)$(mandir)/man1/"
 	install -m 644 $(addprefix man/,$(man5_files)) "$(DESTDIR)$(mandir)/man5/"
 	install -m 755 $(addprefix src/,$(bins)) "$(DESTDIR)$(bindir)/"
-	mkdir -p $(systemd_user_dir)
-	sed 's|@bindir@|$(bindir)|g' init/clipmenud.service.in > $(systemd_user_dir)/clipmenud.service
+ifneq ($(strip $(systemd_user_dir)),)
+	mkdir -p "$(systemd_user_dir)"
+	sed 's|@bindir@|$(bindir)|g' init/clipmenud.service.in > "$(systemd_user_dir)/clipmenud.service"
+endif
 
 uninstall:
-	rm -f $(addprefix $(DESTDIR)$(PREFIX)/bin/,$(bins))
-	rm -f "$(DESTDIR)${PREFIX}/lib/systemd/user/clipmenud.service"
-	rm -f $(addprefix $(DESTDIR)$(mandir)/man1/,$(man1_files))
-	rm -f $(addprefix $(DESTDIR)$(mandir)/man5/,$(man5_files))
+	rm -f $(foreach f,$(bins),"$(DESTDIR)$(bindir)/$(f)")
+	rm -f $(foreach f,$(man1_files),"$(DESTDIR)$(mandir)/man1/$(f)")
+	rm -f $(foreach f,$(man5_files),"$(DESTDIR)$(mandir)/man5/$(f)")
+ifneq ($(strip $(systemd_user_dir)),)
+	rm -f "$(systemd_user_dir)/clipmenud.service"
+endif
 
 clean:
 	rm -f src/*.o src/*~ $(addprefix src/,$(bins)) tests/test_store
