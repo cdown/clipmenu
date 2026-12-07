@@ -35,23 +35,23 @@ debug: all
 debug: CFLAGS+=$(debug_cflags)
 
 install: all
-	@for f in $(man1_files); do \
-		install -Dp -m 644 man/$$f $(DESTDIR)$(mandir)/man1/$$f; \
-	done
-	@for f in $(man5_files); do \
-		install -Dp -m 644 man/$$f $(DESTDIR)$(mandir)/man5/$$f; \
-	done
-
-	mkdir -p $(DESTDIR)$(bindir)/
-	install -pt $(DESTDIR)$(bindir)/ $(addprefix src/,$(bins))
-	mkdir -p $(systemd_user_dir)
-	sed 's|@bindir@|$(bindir)|g' init/clipmenud.service.in > $(systemd_user_dir)/clipmenud.service
+	mkdir -p "$(DESTDIR)$(mandir)/man1" "$(DESTDIR)$(mandir)/man5" \
+		"$(DESTDIR)$(bindir)"
+	install -m 644 $(addprefix man/,$(man1_files)) "$(DESTDIR)$(mandir)/man1/"
+	install -m 644 $(addprefix man/,$(man5_files)) "$(DESTDIR)$(mandir)/man5/"
+	install -m 755 $(addprefix src/,$(bins)) "$(DESTDIR)$(bindir)/"
+ifneq ($(strip $(systemd_user_dir)),)
+	mkdir -p "$(systemd_user_dir)"
+	sed 's|@bindir@|$(bindir)|g' init/clipmenud.service.in > "$(systemd_user_dir)/clipmenud.service"
+endif
 
 uninstall:
-	rm -f $(addprefix $(DESTDIR)$(PREFIX)/bin/,$(bins))
-	rm -f "$(DESTDIR)${PREFIX}/lib/systemd/user/clipmenud.service"
-	rm -f $(addprefix $(DESTDIR)$(mandir)/man1/,$(man1_files))
-	rm -f $(addprefix $(DESTDIR)$(mandir)/man5/,$(man5_files))
+	rm -f $(foreach f,$(bins),"$(DESTDIR)$(bindir)/$(f)")
+	rm -f $(foreach f,$(man1_files),"$(DESTDIR)$(mandir)/man1/$(f)")
+	rm -f $(foreach f,$(man5_files),"$(DESTDIR)$(mandir)/man5/$(f)")
+ifneq ($(strip $(systemd_user_dir)),)
+	rm -f "$(systemd_user_dir)/clipmenud.service"
+endif
 
 clean:
 	rm -f src/*.o src/*~ $(addprefix src/,$(bins)) tests/test_store

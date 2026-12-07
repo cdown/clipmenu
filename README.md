@@ -86,6 +86,9 @@ both respected, so a package would typically use something like:
     make
     make install PREFIX=/usr DESTDIR="$pkgdir"
 
+Pass `systemd_user_dir=` to skip installing `clipmenud.service`. Use the same
+settings for `make uninstall` as for `make install`.
+
 # How does it work?
 
 ## clipmenud
