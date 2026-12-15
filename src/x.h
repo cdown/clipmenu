@@ -23,6 +23,7 @@ struct incr_transfer {
     size_t data_size;
     size_t data_capacity;
     size_t offset;
+    bool discard;
 };
 
 #define it_dbg(it, fmt, ...)                                                   \

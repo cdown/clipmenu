@@ -346,6 +346,33 @@ settle
 
 check_nr_clips 6
 
+# xclip can return an image when asked for UTF8_STRING. For both direct
+# and INCR transfers, leave it on CLIPBOARD and out of the history.
+png=$(mktemp)
+printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR' > "$png"
+large_png=$(mktemp)
+{ cat "$png"; head -c 3000000 /dev/zero; } > "$large_png"
+
+xsel -bc
+xsel -pc
+restart_clipmenud CM_OWN_CLIPBOARD=1
+nr_before=$(nr_clips)
+
+xclip -selection clipboard -t image/png -i "$png"
+# Reading the image before clipserve takes ownership could hide the bug.
+sleep 1
+check_nr_clips "$nr_before"
+timeout 5 xclip -selection clipboard -t image/png -o | cmp - "$png"
+
+xclip -selection clipboard -t image/png -i "$large_png"
+long_settle
+check_nr_clips "$nr_before"
+timeout 5 xclip -selection clipboard -t image/png -o | cmp - "$large_png"
+
+printf 'after_image' | xclip -selection clipboard -t UTF8_STRING -i
+wait_nr_clips "$(( nr_before + 1 ))"
+[[ $(clipdel -F after_image) == after_image ]]
+
 # own_selections: default does not own PRIMARY
 kill "$clipmenud_pid"
 wait "$clipmenud_pid" || true
