@@ -10,7 +10,7 @@ jobs:
 
       - uses: awalsh128/cache-apt-pkgs-action@v1
         with:
-          packages: clang clang-format clang-tidy cppcheck xvfb xsel libxfixes-dev libx11-dev
+          packages: clang clang-format clang-tidy cppcheck xvfb xsel xclip libxfixes-dev libx11-dev
           version: 1.0
 
       - run: gcc --version

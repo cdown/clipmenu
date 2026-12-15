@@ -30,6 +30,7 @@ static int sig_pipe[2];
 
 static Atom timestamp_atom;
 static Atom incr_atom;
+static Atom utf8_string_atom;
 static struct incr_transfer *it_list;
 
 static struct cm_selections sels[CM_SEL_MAX];
@@ -72,6 +73,12 @@ static void free_clip_text(struct clip_text *ct) {
     }
 
     ct->source = CLIP_TEXT_SOURCE_INVALID;
+}
+
+static void free_incr_transfer(struct incr_transfer *it) {
+    free(it->data);
+    it_remove(&it_list, it);
+    free(it);
 }
 
 static struct timespec get_monotonic_time(void) {
@@ -152,7 +159,7 @@ static struct clip_text get_clipboard_text(Atom clip_atom) {
     unsigned long nitems, bytes_after;
 
     int res = XGetWindowProperty(dpy, win, clip_atom, 0L, (~0L), False,
-                                 AnyPropertyType, &actual_type, &actual_format,
+                                 utf8_string_atom, &actual_type, &actual_format,
                                  &nitems, &bytes_after, &cur_text);
     if (res != Success) {
         return ct;
@@ -160,6 +167,12 @@ static struct clip_text get_clipboard_text(Atom clip_atom) {
 
     if (actual_type == incr_atom) {
         dbg("Unexpected INCR transfer detected\n");
+        XFree(cur_text);
+        return ct;
+    }
+
+    if (actual_type != utf8_string_atom || actual_format != 8) {
+        dbg("Expected UTF8_STRING with format 8, ignoring selection\n");
         XFree(cur_text);
         return ct;
     }
@@ -316,16 +329,13 @@ static void handle_xfixes_selection_notify(XFixesSelectionNotifyEvent *se) {
         struct incr_transfer *next = it->next;
         if (it->property == sels[sel].storage) {
             it_dbg(it, "Cleaning up stale INCR transfer\n");
-            free(it->data);
-            it_remove(&it_list, it);
-            free(it);
+            free_incr_transfer(it);
         }
         it = next;
     }
 
     selection_time[sel] = se->timestamp;
-    XConvertSelection(dpy, se->selection,
-                      XInternAtom(dpy, "UTF8_STRING", False), sels[sel].storage,
+    XConvertSelection(dpy, se->selection, utf8_string_atom, sels[sel].storage,
                       win, CurrentTime);
 
     return;
@@ -405,7 +415,7 @@ static uint64_t store_clip(enum selection_type sel, struct clip_text *ct) {
 /**
  * Process the final data collected during an INCR transfer.
  */
-static void incr_receive_finish(struct incr_transfer *it) {
+static void incr_receive_finish(const struct incr_transfer *it) {
     enum selection_type sel =
         storage_atom_to_selection_type(it->property, sels);
     if (sel == CM_SEL_INVALID) {
@@ -415,6 +425,11 @@ static void incr_receive_finish(struct incr_transfer *it) {
 
     it_dbg(it, "Finished (bytes buffered: %zu)\n", it->data_size);
     initial_pending[sel] = false;
+    if (it->discard) {
+        it_dbg(it, "Expected UTF8_STRING with format 8, ignoring selection\n");
+        return;
+    }
+
     char *text = malloc(it->data_size + 1);
     expect(text);
     memcpy(text, it->data, it->data_size);
@@ -436,10 +451,6 @@ static void incr_receive_finish(struct incr_transfer *it) {
         it_dbg(it, "Clipboard text is whitespace only, ignoring\n");
         free_clip_text(&ct);
     }
-
-    free(it->data);
-    it_remove(&it_list, it);
-    free(it);
 }
 
 #define INCR_DATA_START_BYTES 1024 * 1024
@@ -485,14 +496,24 @@ static void incr_receive_data(const XPropertyEvent *pe,
                        &actual_type, &actual_format, &nitems, &bytes_after,
                        &chunk);
 
-    size_t chunk_size = nitems * (actual_format / 8);
+    if (actual_type != utf8_string_atom || actual_format != 8) {
+        it->discard = true;
+    }
 
-    if (chunk_size == 0) {
+    if (nitems == 0) {
         it_dbg(it, "Transfer complete\n");
         incr_receive_finish(it);
+        free_incr_transfer(it);
         return;
     }
 
+    if (it->discard) {
+        // Drain the transfer. xclip 0.13 ignores other requests until it ends.
+        XDeleteProperty(dpy, win, pe->atom);
+        return;
+    }
+
+    size_t chunk_size = nitems;
     if (it->data_size + chunk_size > it->data_capacity) {
         it->data_capacity = (it->data_size + chunk_size) * 2;
         it->data = realloc(it->data, it->data_capacity);
@@ -726,8 +747,8 @@ static void setup_watches(void) {
         if (cfg.own_clipboard && cfg.owned_selections[i].active) {
             selection_time[i] = get_current_server_time();
         }
-        XConvertSelection(dpy, sel_atom, XInternAtom(dpy, "UTF8_STRING", False),
-                          sels[i].storage, win, CurrentTime);
+        XConvertSelection(dpy, sel_atom, utf8_string_atom, sels[i].storage, win,
+                          CurrentTime);
         initial_pending[i] = true;
     }
 }
@@ -806,6 +827,7 @@ int main(int argc, char *argv[]) {
 
     incr_atom = XInternAtom(dpy, "INCR", False);
     timestamp_atom = XInternAtom(dpy, "CLIPMENUD_TIMESTAMP", False);
+    utf8_string_atom = XInternAtom(dpy, "UTF8_STRING", False);
 
     expect(pipe(sig_pipe) == 0);
     set_fd_flags(sig_pipe[0]);
